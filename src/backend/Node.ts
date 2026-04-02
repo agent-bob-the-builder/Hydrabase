@@ -10,6 +10,7 @@ import { startDevWatchers } from './devWatch'
 import MetadataManager from './metadata'
 import ITunes from './metadata/plugins/iTunes'
 import Spotify from './metadata/plugins/Spotify'
+import FerrisFactsManager from './metadata/FerrisFactsManager'
 import { DHT_Node } from './networking/dht'
 import { startServer } from './networking/http'
 import { authenticatedPeers, UDP_Server } from './networking/udp/server'
@@ -42,7 +43,7 @@ export class Node {
   private peers?: PeerManager
   constructor(
     private readonly metadataManager: MetadataManager,
-
+    private readonly ferrisFactsManager: FerrisFactsManager | null,
     private readonly formulas: Config['formulas']
   ) {}
 
@@ -56,6 +57,17 @@ export class Node {
   }
 
   public readonly search = async <T extends Request['type']>(type: T, query: string, searchPeers = true): Promise<Response<T>> => {
+    // Route Ferris-specific requests to FerrisFactsManager
+    if (type === 'ferris.facts' && this.ferrisFactsManager) {
+      const results = await this.ferrisFactsManager.searchFacts(query) as Response<T>
+      if (!searchPeers || !this.peers) return results
+      // TODO: relay to peers for Ferris facts
+      return results
+    }
+    if (type === 'ferris.lookup' && this.ferrisFactsManager) {
+      return await this.ferrisFactsManager.lookupBySoulId(query) as Response<T>
+    }
+
     const results = await this.metadataManager.handleRequest({ query, type }, this.getPeerConfidence)
     if (!searchPeers || !this.peers) return results
     const plugins = new Set<string>()
@@ -110,10 +122,18 @@ export const startNode = async (CONFIG: Config): Promise<Node> => {
   let peerManager: PeerManager
   const udpServer = await UDP_Server.init(account, CONFIG.rpc, CONFIG.node, CONFIG.apiKey, (peer, trace) => peerManager.add(peer, trace, CONFIG.node.preferTransport))
   trace.step('7/14 Starting node')
-  const node = new Node(metadataManager, CONFIG.formulas)
+  // FerrisFactsManager — created here but getPeerConfidence is set via setPeerContext below
+  const ferrisFactsManager = new FerrisFactsManager(
+    repos.ferrisFact,
+    CONFIG.soulIdCutoff,
+    (address: `0x${string}`) => 0.5, // placeholder; overridden by setPeerContext
+  )
+  const node = new Node(metadataManager, ferrisFactsManager, CONFIG.formulas)
   trace.step('8/14 Starting peer manager')
   peerManager = new PeerManager(account, metadataManager, repos, (type, query, searchPeers) => node.search(type, query, searchPeers), CONFIG.node, CONFIG.rpc, udpServer)
   node.setPeerContext(peerManager, address => peerManager.getConfidence(address))
+  // Also update FerrisFactsManager's peer confidence function now that peerManager is available
+  ferrisFactsManager.setPeerConfidence(address => peerManager.getConfidence(address))
   peerManager.onPeerConnected(runPeerWarmupSearches)
   ;(globalThis as HydrabaseGlobal).__hydrabaseBroadcastLog__ = ({ lv, m }) => {
     const {apiPeer} = peerManager

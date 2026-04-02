@@ -95,5 +95,26 @@ export const wsServer = sqliteTable('ws_servers', {
   hostname: text('hostname').notNull().primaryKey(),
 })
 
-export const schema = { album, announcedPeers, artist, authenticatedPeer, dhtNode, peerStats, searchHistory, soul, track, wsServer } as const
+// Ferris Facts — P2P probabilistic knowledge graph for Ferris agent memory
+export const ferrisFact = sqliteTable('ferris_facts', {
+  // Composite key: plugin_id (always 'ferris') + fact id
+  plugin_id: text('plugin_id').notNull().default('ferris'),
+  id: text('id').notNull(),                    // e.g. "fact_${ulid()}"
+  address: text('address').notNull(),          // 0x0 = local, or peer address
+  soul_id: text('soul_id').notNull(),          // cross-node identity: hash of content
+  type: text('type').notNull(),                // 'belief' | 'conversation' | 'knowledge' | 'preference'
+  content: text('content').notNull(),           // JSON: { text, embeddings?, metadata }
+  confidence: real('confidence').notNull(),    // plugin-supplied confidence -1..1
+  subject: text('subject'),                    // entity this fact is about (optional)
+  ttl: integer('ttl'),                         // expiry in ms
+  timestamp: integer('timestamp').notNull(),   // when fact was created (ms epoch)
+  expires_at: integer('expires_at'),           // when fact expires (ms epoch)
+  vote_count: integer('vote_count').notNull().default(0), // times peer-validated
+}, table => [
+  uniqueIndex('idx_ferris_fact_key').on(table.plugin_id, table.id, table.address),
+  uniqueIndex('idx_ferris_soul_id').on(table.soul_id),
+  uniqueIndex('idx_ferris_type').on(table.type),
+])
+
+export const schema = { album, announcedPeers, artist, authenticatedPeer, dhtNode, ferrisFact, peerStats, searchHistory, soul, track, wsServer } as const
 // Bunx drizzle-kit generate --dialect sqlite --schema ./src/db/schema.ts

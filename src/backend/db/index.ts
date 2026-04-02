@@ -7,6 +7,7 @@ import { AlbumRepository } from './repositories/AlbumRepository'
 import { ArtistRepository } from './repositories/ArtistRepository'
 import { AuthenticatedPeerRepository } from './repositories/AuthenticatedPeerRepository'
 import { DhtNodeRepository } from './repositories/DhtNodeRepository'
+import { FerrisFactsRepository } from './repositories/FerrisFactsRepository'
 import { PeerRepository } from './repositories/PeerRepository'
 import { SearchHistoryRepository } from './repositories/SearchHistoryRepository'
 import { StatsRepository } from './repositories/StatsRepository'
@@ -20,6 +21,7 @@ export interface Repositories {
   artist: ArtistRepository
   authenticatedPeer: AuthenticatedPeerRepository
   dhtNode: DhtNodeRepository
+  ferrisFact: FerrisFactsRepository
   onVotesChanged: (handler: () => void) => void
   peer: PeerRepository
   searchHistory: SearchHistoryRepository
@@ -47,6 +49,7 @@ export const startDatabase = async (pluginConfidenceFormula: string): Promise<Re
     artist,
     authenticatedPeer: new AuthenticatedPeerRepository(db),
     dhtNode: new DhtNodeRepository(db),
+    ferrisFact: new FerrisFactsRepository(db),
     onVotesChanged,
     peer: new PeerRepository(db, pluginConfidenceFormula),
     searchHistory: new SearchHistoryRepository(db),

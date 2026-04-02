@@ -1,5 +1,30 @@
 import z from 'zod'
 
+// Ferris Facts schemas
+export const FerrisFactContentSchema = z.object({
+  text: z.string(),                    // the actual memory/belief text
+  embeddings: z.array(z.number()).optional(), // vector representation
+  metadata: z.record(z.string(), z.unknown()).optional(), // source, context, tags
+})
+
+export const FerrisFactSearchResultSchema = z.object({
+  plugin_id: z.literal('ferris'),
+  id: z.string(),                      // e.g. "fact_${ulid()}"
+  address: z.string().startsWith('0x').transform(v => v as `0x${string}`),
+  soul_id: z.string(),                  // cross-node identity
+  type: z.enum(['belief', 'conversation', 'knowledge', 'preference']),
+  content: FerrisFactContentSchema,     // parsed JSON content
+  content_raw: z.string(),              // raw JSON string (for storage/transport)
+  confidence: z.number().min(-1).max(1),
+  subject: z.string().nullable(),
+  ttl: z.number().int().nonnegative().nullable(),
+  timestamp: z.number().int().nonnegative(),
+  expires_at: z.number().int().nonnegative().nullable(),
+  vote_count: z.number().int().nonnegative().default(0),
+})
+
+export type FerrisFact = z.infer<typeof FerrisFactSearchResultSchema>
+
 export const TrackSearchResultSchema = z.object({
   address: z.string().startsWith('0x').transform(v => v as `0x${string}`),
   album: z.string(),
@@ -64,9 +89,21 @@ export interface MetadataPlugin {
 
 export const RequestSchema = z.object({
   query: z.string(),
-  type: z.union([z.literal('tracks'), z.literal('artists'), z.literal('albums'), z.literal('artist.albums'), z.literal('artist.tracks'), z.literal('album.tracks')])
+  type: z.union([
+    z.literal('tracks'),
+    z.literal('artists'),
+    z.literal('albums'),
+    z.literal('artist.albums'),
+    z.literal('artist.tracks'),
+    z.literal('album.tracks'),
+    // Ferris Facts types
+    z.literal('ferris.facts'),     // search facts by content
+    z.literal('ferris.lookup'),    // lookup fact by soul_id
+    z.literal('ferris.submit'),    // submit a new fact
+    z.literal('ferris.vote'),      // vote on an existing fact
+  ])
 })
-export const ResponseSchema = z.union([z.array(TrackSearchResultSchema), z.array(ArtistSearchResultSchema), z.array(AlbumSearchResultSchema)])
+export const ResponseSchema = z.union([z.array(TrackSearchResultSchema), z.array(ArtistSearchResultSchema), z.array(AlbumSearchResultSchema), z.array(FerrisFactSearchResultSchema)])
 
 export const MessageEnvelopeSchema = z.object({
   from: z.string().startsWith('0x').transform(v => v as `0x${string}`),
@@ -118,6 +155,11 @@ export interface SearchResult {
   'artist.tracks': Track
   artists: Artist
   tracks: Track
+  // Ferris Facts
+  'ferris.facts': FerrisFact
+  'ferris.lookup': FerrisFact
+  'ferris.submit': FerrisFact
+  'ferris.vote': FerrisFact
 }
 
 export interface SearchResultsProps {
